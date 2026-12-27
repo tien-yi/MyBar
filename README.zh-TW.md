@@ -1,22 +1,39 @@
-# MyBar
+# 復活你的 Touch Bar
 
 [English](README.md) | **繁體中文**
 
-自製的 MacBook Pro Touch Bar 小工具：細線條圖示、媒體控制、App 捷徑，切到 Word 等 App 時自動讓回原生 Touch Bar。**不需要「輔助使用」權限。**
+**音樂、常用 App、亮度、音量和時間，都在指尖上。不需要「輔助使用」權限。**
+
+![MyBar 在 MacBook Pro 上的實機照片](screenshots/hero.jpg)
+
+Apple 不再推出有 Touch Bar 的 MacBook，但你手上這一條還可以很好用。**MyBar** 把它變成一排乾淨、隨時看得到的控制列：正在聽的歌、每天要開的 App、一滑就到位的亮度和音量。
+
+**[下載最新版](https://github.com/tien-yi/MyBar/releases/latest)**（約 0.1 MB）｜免費、開放原始碼｜[安裝方式](#安裝)
+
+## 為什麼用 MyBar
+
+- **看一眼就懂**：沒有外框和色塊，只有細線條圖示，Touch Bar 不再雜亂。
+- **音樂不用切視窗**：直接播放、暫停和換歌，網頁播放器也可以。左右滑歌名就能切歌。
+- **常用 App 一點就開**：最多放 8 個，順序自己排。
+- **懂得讓位**：切到 Word、Excel 或 PowerPoint 時，自動換回它們原本的 Touch Bar 工具。
+- **權限要得少**：不需要「輔助使用」權限，本身也不連線到網路。
+- **融入你的 Mac**：內容跟著螢幕變暗，介面跟著系統語言顯示中文或英文。
+
+## 實際畫面
 
 ![MyBar 在 Touch Bar 上的樣子](screenshots/zh/touchbar.png)
 
-以下都是 Touch Bar 和選單的實際截圖，只有歌名換成範例文字。
-
-## 功能
-
-**在亮度或音量鍵上左右滑，會展開滑桿：**
+**點一下微調，滑一下到位。** 在亮度或音量鍵上左右滑，就會展開滑桿：
 
 ![亮度滑桿](screenshots/zh/slider.png)
 
-**切到 Word 等 App 時，自動縮成右側顯示時間的一格，其餘空間讓給原生 Touch Bar。** 點一下時間可以展開：
+**專心工作時，它會退到一旁。** 切到 Word 等 App 時，MyBar 縮成右側顯示時間的一格，其餘空間讓給原生 Touch Bar。點一下時間就能展開：
 
 ![縮小後的 MyBar](screenshots/minimized.png)
+
+*最上方是實機照片，只裁切並調整過光線和色彩。其餘是實際截圖，歌名換成了範例文字。*
+
+## 使用方式
 
 ### 按鍵（由左到右）
 
@@ -32,6 +49,8 @@
 | 日期時間 | 長按讓 Mac 睡眠 |
 
 ### 選單列設定
+
+想改什麼，點選單列的 MyBar 圖示就能設定，不用編輯設定檔。
 
 <img src="screenshots/zh/menu.png" width="290" alt="MyBar 選單">
 

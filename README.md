@@ -2,21 +2,38 @@
 
 **English** | [繁體中文](README.zh-TW.md)
 
-A small custom Touch Bar for the MacBook Pro: thin line icons, media controls and app shortcuts. It steps aside for apps such as Word that have a useful Touch Bar of their own. **It does not need the Accessibility permission.**
+**Bring your Touch Bar back to life. Your music, apps, brightness, volume and clock, all at your fingertips. No Accessibility permission needed.**
+
+![Photo of MyBar running on a MacBook Pro](screenshots/hero.jpg)
+
+Apple no longer makes MacBooks with a Touch Bar, but the one you have can still be great. **MyBar** turns it into a clean row of controls that's always in view: the song you're playing, the apps you open every day, and brightness and volume you can set with one swipe.
+
+**[Download the latest version](https://github.com/tien-yi/MyBar/releases/latest)** (about 0.1 MB) | Free and open source | [How to install](#installation)
+
+## Why MyBar
+
+- **Clear at a glance**: thin line icons with no boxes or blocks of colour, so the Touch Bar stays uncluttered.
+- **Music without switching windows**: play, pause and skip, even in web players. Swipe the song title to change songs.
+- **Your apps, one tap away**: up to 8 shortcuts, in the order you like.
+- **Knows when to step aside**: Word, Excel and PowerPoint get their own Touch Bar tools back automatically.
+- **Asks for little**: no Accessibility permission, and no network connections of its own.
+- **Fits in with your Mac**: it dims with your screen and follows your system language, in English or Traditional Chinese.
+
+## See it in action
 
 ![MyBar on the Touch Bar](screenshots/en/touchbar.png)
 
-All pictures here are real captures of the Touch Bar and the menu. Only the song title is a placeholder.
-
-## Features
-
-**Swipe across the brightness or volume keys to open a slider:**
+**Tap to fine-tune, swipe to get there fast.** Swipe across the brightness or volume keys to open a slider:
 
 ![Brightness slider](screenshots/en/slider.png)
 
-**In apps such as Word, MyBar shrinks to a small clock on the right and leaves the rest to the built-in Touch Bar.** Tap the clock to bring MyBar back:
+**When you need to focus, it gets out of the way.** In apps such as Word, MyBar shrinks to a small clock on the right and leaves the rest to the built-in Touch Bar. Tap the clock to bring MyBar back:
 
 ![MyBar minimized](screenshots/minimized.png)
+
+*The photo at the top shows the real thing; it was only cropped and adjusted for light and colour. The other pictures are real captures with a placeholder song title.*
+
+## How to use it
 
 ### Keys, from left to right
 
@@ -32,6 +49,8 @@ All pictures here are real captures of the Touch Bar and the menu. Only the song
 | Date and time | Long-press to put the Mac to sleep |
 
 ### Menu bar settings
+
+To change anything, click the MyBar icon in the menu bar. There are no configuration files to edit.
 
 <img src="screenshots/en/menu.png" width="306" alt="MyBar menu">
 
