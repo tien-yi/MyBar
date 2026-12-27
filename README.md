@@ -1,0 +1,117 @@
+# MyBar
+
+**English** | [繁體中文](README.zh-TW.md)
+
+A small custom Touch Bar for the MacBook Pro: thin line icons, media controls and app shortcuts. It steps aside for apps such as Word that have a useful Touch Bar of their own. **It does not need the Accessibility permission.**
+
+![MyBar on the Touch Bar](screenshots/en/touchbar.png)
+
+All pictures here are real captures of the Touch Bar and the menu. Only the song title is a placeholder.
+
+## Features
+
+**Swipe across the brightness or volume keys to open a slider:**
+
+![Brightness slider](screenshots/en/slider.png)
+
+**In apps such as Word, MyBar shrinks to a small clock on the right and leaves the rest to the built-in Touch Bar.** Tap the clock to bring MyBar back:
+
+![MyBar minimized](screenshots/minimized.png)
+
+### Keys, from left to right
+
+| Key | What it does |
+|---|---|
+| ⌄ | Hides MyBar and shows the built-in Touch Bar |
+| Camera | Opens Screenshot |
+| Play/pause | Controls whatever macOS lists as Now Playing, including web players |
+| Song title | Tap to go to the player; swipe left for the next song, right for the previous one |
+| App icons | Open the app or switch to it |
+| Brightness | About 3% per tap (32 steps); swipe for a continuous slider |
+| Volume | About 6% per tap (16 steps); swipe for a continuous slider |
+| Date and time | Long-press to put the Mac to sleep |
+
+### Menu bar settings
+
+<img src="screenshots/en/menu.png" width="306" alt="MyBar menu">
+
+- **App Shortcuts**: add, remove or reorder up to 8 apps.
+- **Apps with Their Own Touch Bar**: MyBar steps aside in these apps. The defaults are Word, Excel and PowerPoint.
+- **Use Built-in Touch Bar in All Apps**: turns itself off when MyBar restarts.
+- **Match Screen Brightness**: dims MyBar as the screen dims.
+- **Open at Login**
+
+### Language
+
+The interface comes in English and Traditional Chinese and follows the language order in macOS. Other languages get English. To choose a language for MyBar alone, add it under System Settings → General → Language & Region → Applications, then reopen MyBar.
+
+## Requirements
+
+- A MacBook Pro with Apple silicon and a Touch Bar
+- macOS 14.2 or later
+
+Tested only on a 13-inch M2 MacBook Pro with macOS 27.3. Other models and versions are untested.
+
+## Installation
+
+### Build from source (recommended)
+
+This needs Apple's Command Line Tools. If you don't have them, run `xcode-select --install` first.
+
+1. Click **Code → Download ZIP** on this page and unzip it, or use `git clone`.
+2. Open Terminal in that folder and run:
+
+   ```sh
+   sh build.sh
+   ```
+
+3. Drag the resulting `MyBar.app` to Applications and open it.
+4. Click the MyBar icon in the menu bar and turn on **Open at Login**.
+
+### Download the built app
+
+Get `MyBar-1.8.zip` from **Releases**. The app is not signed with an Apple developer certificate or notarized, so macOS may block it on other Macs. If that happens, build it from source as described above.
+
+Don't run MyBar together with MTMR or similar tools: they compete for the same Touch Bar.
+
+## Permissions and privacy
+
+- MyBar does not need the Accessibility permission.
+- When you tap the title of a song playing in Safari, macOS asks whether MyBar may control Safari. MyBar uses this to switch to the tab that is playing. It compares tab names and addresses only when you tap the title, and neither stores nor sends them. If you decline, only this feature stops working.
+- MyBar itself makes no network connections. Its settings stay on your Mac.
+- After an update or a rebuild, macOS may ask about Safari again.
+
+## Known limitations
+
+- Tapping the title does nothing if the song plays in a browser other than Safari or the tab can't be found. Play/pause and skipping still work.
+- macOS gives third-party apps one fixed-width slot, so the minimized view shows only the time and can't move to the far right.
+- MyBar relies on undocumented Apple features for the Touch Bar, brightness and media control. A major macOS update may break it, and it can't be offered on the App Store.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `main.swift` | The whole program |
+| `Private.h` | Declarations for Apple's undocumented Touch Bar features |
+| `Info.plist` | App name, version and similar details |
+| `en.lproj`, `zh-Hant.lproj` | English and Chinese text for the permission prompt |
+| `build.sh` | Compiles the program and creates `MyBar.app` |
+
+## Uninstalling
+
+Turn off **Open at Login** in the menu, quit MyBar, and move `MyBar.app` to the Trash.
+
+## Version history
+
+- **1.8**: English interface, chosen by the system language.
+- **1.7.1**: Reversed the swipe direction on the song title.
+- **1.7**: Tapping the song title goes to the player; swiping it skips songs.
+- **1.6**: Brighter overall, easier to read when the screen is dim.
+- **1.5**: Swiping the brightness or volume keys opens a slider.
+- **1.4**: 32 brightness steps; song titles update from system notifications, saving power when nothing plays.
+- **1.3**: The minimized view shows only the time, in larger text.
+- **1.2**: Brighter line icons.
+- **1.1**: Thinner play/pause icon.
+- **1.0**: First version.
+
+Written with the help of Claude Code.
