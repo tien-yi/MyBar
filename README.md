@@ -1,8 +1,8 @@
-# MyBar
+# Bring Your Touch Bar Back to Life
 
 **English** | [繁體中文](README.zh-TW.md)
 
-**Bring your Touch Bar back to life. Your music, apps, brightness, volume and clock, all at your fingertips. No Accessibility permission needed.**
+**Your music, apps, brightness, volume and clock, all at your fingertips. No Accessibility permission needed.**
 
 ![Photo of MyBar running on a MacBook Pro](screenshots/hero.jpg)
 
