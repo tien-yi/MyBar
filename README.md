@@ -114,4 +114,8 @@ Turn off **Open at Login** in the menu, quit MyBar, and move `MyBar.app` to the 
 - **1.1**: Thinner play/pause icon.
 - **1.0**: First version.
 
+## License
+
+[MIT](LICENSE)
+
 Written with the help of Claude Code.
