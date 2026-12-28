@@ -219,8 +219,12 @@ final class Pomodoro {
     private(set) var state = State.idle
     /// Focus rounds finished in this set.
     private(set) var done = 0
+    /// Full sets of four finished since the last reset.
+    private(set) var sets = 0
     private var left: TimeInterval = 25 * 60
     private var end = Date.distantPast
+    /// When the latest focus round began. The count belongs to that day.
+    private var began = Date.distantPast
 
     var length: TimeInterval { phase == .focus ? 25 * 60 : 5 * 60 }
     var remaining: TimeInterval { state == .running ? max(end.timeIntervalSince(now()), 0) : left }
@@ -229,18 +233,35 @@ final class Pomodoro {
         let s = Int(max(ceil(remaining - 0.1), 0))
         return String(format: "%d:%02d", s / 60, s % 60)
     }
+    /// Rounds from an earlier day no longer count. A round under way at midnight is left to finish, with its break.
+    @discardableResult func startNewDay() -> Bool {
+        guard phase == .focus, state == .idle, done + sets > 0, !Calendar.current.isDate(began, inSameDayAs: now()) else { return false }
+        done = 0
+        sets = 0
+        return true
+    }
     func toggle() {
+        startNewDay()
+        if state == .idle && phase == .focus { began = now() }
         if state == .running { left = remaining; state = .paused } else { end = now().addingTimeInterval(left); state = .running }
     }
-    /// Picks up a focus round that was running before the app was restarted.
-    func resume(until date: Date) { end = date; state = .running }
-    /// Ends the set: back to a fresh first round.
+    /// Picks up where things stood before the app was restarted. A date in the past means nothing was running.
+    func resume(until date: Date, resting: Bool, finished: Int) {
+        phase = resting ? .rest : .focus
+        sets = max(finished - (resting ? 1 : 0), 0) / Self.rounds
+        done = finished - sets * Self.rounds
+        left = length
+        began = now()
+        if date > now() { end = date; state = .running }
+    }
+    /// Ends the session: back to a fresh first round.
     func reset() {
         done = 0
+        sets = 0
         begin(.focus)
     }
     private func begin(_ next: Phase) {
-        if next == .focus && done >= Self.rounds { done = 0 }
+        if next == .focus && done >= Self.rounds { done = 0; sets += 1 }
         phase = next
         state = .idle
         left = length
@@ -369,6 +390,10 @@ final class PomodoroView: NSView {
             word.draw(at: NSPoint(x: min(10, marks - 59 - word.size().width), y: y - word.size().height / 2))
             for i in 0..<Pomodoro.rounds {
                 let x = marks - 14 - CGFloat(Pomodoro.rounds - 1 - i) * 11
+                if i < timer.sets { // one short line for every full set, four at most
+                    color.setFill()
+                    NSBezierPath(roundedRect: NSRect(x: x - 4, y: y - 10, width: 8, height: 2), xRadius: 1, yRadius: 1).fill()
+                }
                 if i < timer.done { color.setFill(); circle(x, 4).fill(); continue }
                 if i == timer.done {
                     current.path = CGPath(ellipseIn: CGRect(x: x - 3.25, y: y - 3.25, width: 6.5, height: 6.5), transform: nil)
@@ -755,6 +780,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
             fitClock()
         }
         matchScreenBrightness()
+        if pomodoro.startNewDay() { pomodoroView.needsDisplay = true }
         updateSlot()
         if Date() >= hintUntil { setTitle("track", UserDefaults.standard.string(forKey: "testTrack") ?? track) }
         if shown { readTrackIfDue() }
@@ -869,8 +895,13 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         clockBox.heightAnchor.constraint(equalToConstant: 30).isActive = true
         pomodoroView.style = PomodoroView.Style(rawValue: UserDefaults.standard.string(forKey: "pomodoroStyle") ?? "") ?? .ring
         showsPomodoro = false
-        let end = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "pomodoroEnd")) // only given at launch
-        if end > Date() { pomodoro.resume(until: end); showsPomodoro = true; DispatchQueue.main.async { self.pomodoroChanged() } }
+        let given = UserDefaults.standard // these three are only given at launch
+        let end = Date(timeIntervalSince1970: given.double(forKey: "pomodoroEnd")), finished = given.integer(forKey: "pomodoroFinished")
+        if end > Date() || finished > 0 {
+            pomodoro.resume(until: end, resting: given.bool(forKey: "pomodoroResting"), finished: finished)
+            showsPomodoro = true
+            DispatchQueue.main.async { self.pomodoroChanged() }
+        }
         onSwipe(clockBox, #selector(swipeClock))
         onLongPress(clockBox, #selector(holdClock))
     }
@@ -1199,7 +1230,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
     /// Changes the real screen brightness, lets the timer react, then restores it.
     /// Runs whole sets on a made-up clock, and takes pictures of every style.
     func pomodoroTest(_ dir: String) {
-        var lines: [String] = [], clockNow = Date()
+        var lines: [String] = [], clockNow = Calendar.current.startOfDay(for: Date()), started = Date() // the whole test fits in one made-up day
         func check(_ name: String, _ ok: Bool, _ detail: String = "") { lines.append("\(name): \(ok ? "PASS" : "FAIL") \(detail)") }
         let p = pomodoro, saved = pomodoroView.style
         p.now = { clockNow }
@@ -1232,10 +1263,10 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
             check("timer comes back by itself", showsPomodoro && pomodoroView.flashing)
             pass(300); check("break ends and waits", p.phase == .focus && p.state == .idle && p.done == 1 && p.text == "25:00", p.text)
             for _ in 2...4 { hold(); pass(1500); if p.done < 4 { pass(300) } }
-            check("four rounds", p.done == 4 && p.phase == .rest); pass(300); check("new set", p.done == 0 && p.phase == .focus)
+            check("four rounds", p.done == 4 && p.phase == .rest); pass(300); check("new set, one line", p.done == 0 && p.sets == 1 && p.phase == .focus)
             hold(); pass(1500 + 3600); check("asleep past the end: no surprise break", p.phase == .focus && p.state == .idle && p.done == 1)
             hold(); pass(10); hold()
-            check("hold ends the set", p.state == .idle && p.phase == .focus && p.text == "25:00" && p.done == 0)
+            check("hold ends the set", p.state == .idle && p.phase == .focus && p.text == "25:00" && p.done == 0 && p.sets == 0)
             hold(); tapClock(); check("paused", p.state == .paused); hold(); check("hold ends it when paused too", p.state == .idle && p.text == "25:00")
             hold(); pass(1500); check("on a break", p.phase == .rest); hold(); check("hold ends a break", p.state == .idle && p.phase == .focus && p.done == 0)
             holdClock(press); tapClock(); check("lifting the finger after a hold does not pause", p.state == .running); clockHeld = false; hold()
@@ -1261,6 +1292,36 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         }
         for i in 0..<6 { DispatchQueue.main.asyncAfter(deadline: .now() + t + Double(i) * 0.7) { shot("breath_\(i)") } } // the dots
         t += 4.4
+        func quietRounds(_ n: Int) { // straight to the timer, without the sounds
+            for _ in 0..<n { if p.state == .idle { p.toggle() }; clockNow += 1500; _ = p.tick(); clockNow += 300; _ = p.tick() }
+        }
+        for (rounds, name, sets, done) in [(3, "round7", 1, 2), (6, "round13", 3, 0), (3, "round16rest", 3, 4), (4, "round21", 5, 0)] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in
+                if p.phase == .rest { clockNow += 300; _ = p.tick() }
+                quietRounds(rounds); p.toggle(); clockNow += 520
+                if name == "round16rest" { clockNow += 980; _ = p.tick(); clockNow += 100 }
+                check("\(name): \(sets) sets and \(done)", p.sets == sets && p.done == done && p.state == .running, "\(p.sets) \(p.done)")
+                pomodoroView.style = .dots; pomodoroView.needsDisplay = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + t + 0.4) { shot(name) }
+            t += 0.8
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + t) {
+            let q = Pomodoro(), soon = Date().addingTimeInterval(100)
+            q.resume(until: soon, resting: false, finished: 6); check("restart in round 7", q.sets == 1 && q.done == 2 && q.state == .running && q.text == "1:40")
+            let w = Pomodoro(); w.resume(until: soon, resting: true, finished: 4); check("restart in the fourth break", w.sets == 0 && w.done == 4 && w.phase == .rest)
+            let i = Pomodoro(); i.resume(until: .distantPast, resting: false, finished: 4); check("restart between sets", i.sets == 1 && i.done == 0 && i.state == .idle && i.text == "25:00")
+            var time = Calendar.current.startOfDay(for: Date()).addingTimeInterval(20 * 3600)
+            let d = Pomodoro(); d.now = { time }
+            func finish(_ rounds: Int) { for _ in 0..<rounds { d.toggle(); time += 1500; _ = d.tick(); time += 300; _ = d.tick() } }
+            finish(5); time += 600; check("same day keeps the count", !d.startNewDay() && d.sets == 1 && d.done == 1) // 22:40
+            time += 70 * 60; d.toggle(); time += 1200 // began at 23:50, now 00:10
+            check("a round over midnight goes on", !d.startNewDay() && d.state == .running && d.sets == 1 && d.done == 1 && d.text == "5:00", d.text)
+            time += 300; _ = d.tick(); check("and so does its break", !d.startNewDay() && d.phase == .rest && d.done == 2)
+            time += 300; _ = d.tick(); check("then the count starts over", d.startNewDay() && d.sets == 0 && d.done == 0 && d.state == .idle)
+            finish(1); check("new day counts from one", !d.startNewDay() && d.done == 1)
+            time += 86400; d.toggle(); check("starting the next day clears it too", d.done == 0 && d.state == .running)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in // the widest time of day
             pomodoroView.style = .ring; pomodoroView.clockText = "12:48 pm"; fitClock()
             let real = clockTextWidth
@@ -1289,13 +1350,14 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in // the real clock and the small slot
             pomodoroTimer?.invalidate(); pomodoroTimer = nil
-            p.now = { Date() }; p.reset(); hold(); hide()
+            p.now = { Date() }; p.reset(); hold(); started = Date(); hide()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + t + 2.8) { shot("slot") }
         t += 3.3
         DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in
-            check("runs in real time", p.text == "24:57", p.text); // The slot is redrawn every half second, so it may still show the second before.
-            check("slot agrees", ["24:57", "24:58"].contains(trayText), trayText)
+            let left = 1500 - Date().timeIntervalSince(started), seconds = Int(ceil(left - 0.1))
+            check("runs in real time", p.text == "24:\(seconds - 1440)" && seconds < 1499, "\(p.text) after \(1500 - left)"); // The slot is redrawn every half second, so it may still show the second before.
+            check("slot agrees", ["24:\(seconds - 1440)", "24:\(seconds - 1439)"].contains(trayText), trayText)
             show()
             pomodoroView.style = saved
             try? (lines.joined(separator: "\n") + "\n").write(toFile: dir + "/pomodoro.txt", atomically: true, encoding: .utf8)

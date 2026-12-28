@@ -65,6 +65,8 @@ Four rounds of 25 minutes make a set, each followed by a 5-minute break.
 
 - When time runs out, a sound plays and the timer slowly fades in and out. The break starts by itself; the next round waits for a long press.
 - The countdown keeps going when you swipe back to the clock. While MyBar is minimized, its small slot shows the time left: orange for focus, green for a break.
+- In Round Dots, a short line appears under the dots for every four rounds you finish, up to four lines.
+- The count starts over each day. A round under way at midnight finishes first, along with its break. Ending the set or reopening MyBar also clears the count.
 - Long-pressing puts the Mac to sleep only while the clock is showing, so swipe to the timer first.
 
 ### Menu bar settings
@@ -109,7 +111,7 @@ This needs Apple's Command Line Tools. If you don't have them, run `xcode-select
 
 ### Download the built app
 
-Get `MyBar-1.9.zip` from **Releases**. The app is not signed with an Apple developer certificate or notarized, so macOS may block it on other Macs. If that happens, build it from source as described above.
+Get `MyBar-1.9.1.zip` from **Releases**. The app is not signed with an Apple developer certificate or notarized, so macOS may block it on other Macs. If that happens, build it from source as described above.
 
 Don't run MyBar together with MTMR or similar tools: they compete for the same Touch Bar.
 
@@ -142,6 +144,7 @@ Turn off **Open at Login** in the menu, quit MyBar, and move `MyBar.app` to the 
 
 ## Version history
 
+- **1.9.1**: Round Dots keeps count beyond four rounds; the count starts over each day.
 - **1.9**: Pomodoro timer in three styles.
 - **1.8**: English interface, chosen by the system language.
 - **1.7.1**: Reversed the swipe direction on the song title.
