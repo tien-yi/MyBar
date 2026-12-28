@@ -15,6 +15,7 @@ Apple no longer makes MacBooks with a Touch Bar, but the one you have can still 
 - **Clear at a glance**: thin line icons with no boxes or blocks of colour, so the Touch Bar stays uncluttered.
 - **Music without switching windows**: play, pause and skip, even in web players. Swipe the song title to change songs.
 - **Your apps, one tap away**: up to 8 shortcuts, in the order you like.
+- **A pomodoro timer built in**: swipe the clock for 25 minutes of focus and a 5-minute break, in three styles.
 - **Knows when to step aside**: Word, Excel and PowerPoint get their own Touch Bar tools back automatically.
 - **Asks for little**: no Accessibility permission, and no network connections of its own.
 - **Fits in with your Mac**: it dims with your screen and follows your system language, in English or Traditional Chinese.
@@ -26,6 +27,10 @@ Apple no longer makes MacBooks with a Touch Bar, but the one you have can still 
 **Tap to fine-tune, swipe to get there fast.** Swipe across the brightness or volume keys to open a slider:
 
 ![Brightness slider](screenshots/en/slider.png)
+
+**A pomodoro timer hides behind the clock.** Swipe the clock to reach it, then long-press to start. Pick the style you like: Ring, Line or Round Dots, shown here during focus (left) and a break (right). The ring of the current round gently breathes in Round Dots:
+
+<img src="screenshots/en/pomodoro.png" width="512" alt="The three pomodoro styles, during focus and during a break">
 
 **When you need to focus, it gets out of the way.** In apps such as Word, MyBar shrinks to a small clock on the right and leaves the rest to the built-in Touch Bar. Tap the clock to bring MyBar back:
 
@@ -46,7 +51,21 @@ Apple no longer makes MacBooks with a Touch Bar, but the one you have can still 
 | App icons | Open the app or switch to it |
 | Brightness | About 3% per tap (32 steps); swipe for a continuous slider |
 | Volume | About 6% per tap (16 steps); swipe for a continuous slider |
-| Date and time | Long-press to put the Mac to sleep |
+| Date and time | Swipe to switch to the pomodoro timer and back; long-press to put the Mac to sleep |
+
+### Pomodoro timer
+
+Four rounds of 25 minutes make a set, each followed by a 5-minute break.
+
+| Timer | Tap | Long-press |
+|---|---|---|
+| Not started | Nothing | Start |
+| Running | Pause | End the set |
+| Paused | Resume | End the set |
+
+- When time runs out, a sound plays and the timer slowly fades in and out. The break starts by itself; the next round waits for a long press.
+- The countdown keeps going when you swipe back to the clock. While MyBar is minimized, its small slot shows the time left: orange for focus, green for a break.
+- Long-pressing puts the Mac to sleep only while the clock is showing, so swipe to the timer first.
 
 ### Menu bar settings
 
@@ -57,6 +76,7 @@ To change anything, click the MyBar icon in the menu bar. There are no configura
 - **App Shortcuts**: add, remove or reorder up to 8 apps.
 - **Apps with Their Own Touch Bar**: MyBar steps aside in these apps. The defaults are Word, Excel and PowerPoint.
 - **Use Built-in Touch Bar in All Apps**: turns itself off when MyBar restarts.
+- **Pomodoro Style**: Ring, Line or Round Dots.
 - **Match Screen Brightness**: dims MyBar as the screen dims.
 - **Open at Login**
 
@@ -89,7 +109,7 @@ This needs Apple's Command Line Tools. If you don't have them, run `xcode-select
 
 ### Download the built app
 
-Get `MyBar-1.8.zip` from **Releases**. The app is not signed with an Apple developer certificate or notarized, so macOS may block it on other Macs. If that happens, build it from source as described above.
+Get `MyBar-1.9.zip` from **Releases**. The app is not signed with an Apple developer certificate or notarized, so macOS may block it on other Macs. If that happens, build it from source as described above.
 
 Don't run MyBar together with MTMR or similar tools: they compete for the same Touch Bar.
 
@@ -103,7 +123,7 @@ Don't run MyBar together with MTMR or similar tools: they compete for the same T
 ## Known limitations
 
 - Tapping the title does nothing if the song plays in a browser other than Safari or the tab can't be found. Play/pause and skipping still work.
-- macOS gives third-party apps one fixed-width slot, so the minimized view shows only the time and can't move to the far right.
+- macOS gives third-party apps one fixed-width slot, so the minimized view shows only the time or the countdown and can't move to the far right.
 - MyBar relies on undocumented Apple features for the Touch Bar, brightness and media control. A major macOS update may break it, and it can't be offered on the App Store.
 
 ## Files
@@ -122,6 +142,7 @@ Turn off **Open at Login** in the menu, quit MyBar, and move `MyBar.app` to the 
 
 ## Version history
 
+- **1.9**: Pomodoro timer in three styles.
 - **1.8**: English interface, chosen by the system language.
 - **1.7.1**: Reversed the swipe direction on the song title.
 - **1.7**: Tapping the song title goes to the player; swiping it skips songs.

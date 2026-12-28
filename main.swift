@@ -208,6 +208,180 @@ final class SliderView: NSView {
     }
 }
 
+/// 25 minutes of focus, then 5 of rest that starts by itself; the next round waits for a long press. Four rounds make a set.
+final class Pomodoro {
+    enum Phase { case focus, rest }
+    enum State { case idle, running, paused }
+    enum Event { case focusEnded, restEnded, missed }
+    static let rounds = 4
+    var now: () -> Date = { Date() }
+    private(set) var phase = Phase.focus
+    private(set) var state = State.idle
+    /// Focus rounds finished in this set.
+    private(set) var done = 0
+    private var left: TimeInterval = 25 * 60
+    private var end = Date.distantPast
+
+    var length: TimeInterval { phase == .focus ? 25 * 60 : 5 * 60 }
+    var remaining: TimeInterval { state == .running ? max(end.timeIntervalSince(now()), 0) : left }
+    /// The small allowance keeps a timer that fires slightly late from skipping a second.
+    var text: String {
+        let s = Int(max(ceil(remaining - 0.1), 0))
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+    func toggle() {
+        if state == .running { left = remaining; state = .paused } else { end = now().addingTimeInterval(left); state = .running }
+    }
+    /// Picks up a focus round that was running before the app was restarted.
+    func resume(until date: Date) { end = date; state = .running }
+    /// Ends the set: back to a fresh first round.
+    func reset() {
+        done = 0
+        begin(.focus)
+    }
+    private func begin(_ next: Phase) {
+        if next == .focus && done >= Self.rounds { done = 0 }
+        phase = next
+        state = .idle
+        left = length
+    }
+    func tick() -> Event? {
+        guard state == .running, remaining <= 0 else { return nil }
+        let late = now().timeIntervalSince(end) > 60 // the Mac was asleep when time ran out
+        let ended = phase
+        if ended == .focus { done += 1 }
+        begin(ended == .focus && !late ? .rest : .focus)
+        if phase == .rest { toggle() }
+        return late ? .missed : ended == .focus ? .focusEnded : .restEnded
+    }
+}
+
+final class PomodoroView: NSView {
+    enum Style: String, CaseIterable {
+        case ring, line, dots
+        var name: String {
+            switch self {
+            case .ring: return L("進度環", "Ring")
+            case .line: return L("底線", "Line")
+            case .dots: return L("輪數圓點", "Round Dots")
+            }
+        }
+    }
+    static func color(_ phase: Pomodoro.Phase) -> NSColor {
+        phase == .focus ? NSColor(srgbRed: 1, green: 0.62, blue: 0.47, alpha: 1) : NSColor(srgbRed: 0.40, green: 0.87, blue: 0.70, alpha: 1)
+    }
+    let timer: Pomodoro
+    var style = Style.ring { didSet { needsDisplay = true } }
+    /// Time just ran out: the whole view breathes for a moment.
+    var flashing = false
+    /// The round under way, in a layer of its own so that the system can fade it smoothly without redrawing.
+    let current = CAShapeLayer()
+    /// The time of day such as "3:07 pm". The line style leaves out the am or pm, and the dots leave out the time.
+    var clockText = "" { didSet { if clockText != oldValue { needsDisplay = true } } }
+    private var clockString: NSAttributedString {
+        let result = NSMutableAttributedString(string: clockText, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 16, weight: .regular), .foregroundColor: NSColor.white])
+        if let space = clockText.firstIndex(of: " ") {
+            result.addAttribute(.font, value: NSFont.systemFont(ofSize: 10), range: NSRange(space..., in: clockText))
+        }
+        return result
+    }
+    private var shortClock: NSAttributedString {
+        let all = clockString
+        return all.attributedSubstring(from: NSRange(location: 0, length: clockText.prefix { $0 != " " }.utf16.count))
+    }
+    /// How far the line reaches: the word and the countdown.
+    static let lineWidth: CGFloat = 81
+    var widthNeeded: CGFloat {
+        switch style {
+        case .ring: return ceil(clockString.size().width) + 91
+        case .line: return ceil(shortClock.size().width) + Self.lineWidth + 24
+        case .dots: return 146
+        }
+    }
+
+    init(_ timer: Pomodoro) { self.timer = timer
+        super.init(frame: .zero)
+        wantsLayer = true
+        current.fillColor = nil
+        current.lineWidth = 1.5
+        current.contentsScale = 2
+        current.isHidden = true
+        layer?.addSublayer(current)
+    }
+    /// Fades out and back in, over and over, like a sleeping Mac's light. `period` is one whole breath.
+    static func breathe(_ layer: CALayer?, _ on: Bool, period: Double) {
+        guard on else { layer?.removeAnimation(forKey: "breath"); return }
+        guard let layer, layer.animation(forKey: "breath") == nil else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1
+        fade.toValue = 0.12
+        fade.duration = period / 2
+        fade.autoreverses = true
+        fade.repeatCount = .infinity
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(fade, forKey: "breath")
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_: NSRect) {
+        let color = Self.color(timer.phase), grey = NSColor(white: 0.36, alpha: 1), y = bounds.midY, right = bounds.maxX - 8
+        Self.breathe(layer, flashing, period: 2)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        current.isHidden = style != .dots || timer.done >= Pomodoro.rounds
+        Self.breathe(current, !current.isHidden && timer.state == .running && !flashing, period: 4)
+        let paused = timer.state == .paused
+        func text(_ string: String, _ size: CGFloat, _ color: NSColor) -> NSAttributedString {
+            NSAttributedString(string: string, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .regular), .foregroundColor: color])
+        }
+        let time = text(timer.text, 16, paused ? NSColor(white: 0.6, alpha: 1) : .white), size = time.size()
+        let share = CGFloat(timer.remaining / timer.length), timeLeft = right - size.width
+        let marks = right - text("00:00", 16, .white).size().width // stays put when the minutes drop to one digit
+        let word = text(paused ? L("暫停", "Pause") : timer.phase == .focus ? L("專注", "Focus") : L("休息", "Break"), 12, color)
+        func circle(_ x: CGFloat, _ radius: CGFloat) -> NSBezierPath {
+            NSBezierPath(ovalIn: NSRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+        }
+        switch style {
+        case .ring:
+            // The countdown keeps to the ring, and the time stays on the right, where the clock has it.
+            let day = clockString, x: CGFloat = 14, track = circle(x, 8)
+            time.draw(at: NSPoint(x: x + 15, y: y - size.height / 2))
+            track.lineWidth = 2; grey.setStroke(); track.stroke()
+            day.draw(at: NSPoint(x: right - day.size().width, y: y - size.height / 2))
+            guard share > 0 else { break }
+            let arc = NSBezierPath()
+            arc.appendArc(withCenter: NSPoint(x: x, y: y), radius: 8, startAngle: 90, endAngle: 90 - 360 * share, clockwise: true)
+            arc.lineWidth = 2; arc.lineCapStyle = .round; color.setStroke(); arc.stroke()
+        case .line:
+            let width = Self.lineWidth, bottom = y - 11, day = shortClock, daySize = day.size()
+            day.draw(at: NSPoint(x: min(10, right - width - 14 - daySize.width), y: y - daySize.height / 2))
+            time.draw(at: NSPoint(x: timeLeft, y: y - size.height / 2 + 3))
+            word.draw(at: NSPoint(x: right - width, y: y - 4.5))
+            for (w, c) in [(width, grey), (width * share, color)] {
+                c.setFill()
+                NSBezierPath(roundedRect: NSRect(x: right - width, y: bottom, width: w, height: 2), xRadius: 1, yRadius: 1).fill()
+            }
+        case .dots:
+            time.draw(at: NSPoint(x: timeLeft, y: y - size.height / 2))
+            word.draw(at: NSPoint(x: min(10, marks - 59 - word.size().width), y: y - word.size().height / 2))
+            for i in 0..<Pomodoro.rounds {
+                let x = marks - 14 - CGFloat(Pomodoro.rounds - 1 - i) * 11
+                if i < timer.done { color.setFill(); circle(x, 4).fill(); continue }
+                if i == timer.done {
+                    current.path = CGPath(ellipseIn: CGRect(x: x - 3.25, y: y - 3.25, width: 6.5, height: 6.5), transform: nil)
+                    current.strokeColor = color.cgColor
+                    continue
+                }
+                grey.setStroke()
+                let ring = circle(x, 3.25); ring.lineWidth = 1.5; ring.stroke()
+            }
+        }
+    }
+}
+
 /// Lets touches reach the button underneath.
 final class PassthroughLabel: NSTextField {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -264,13 +438,26 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
     var quickUntil = Date.distantPast
     var hintUntil = Date.distantPast
     /// A label rather than a button: borderless Touch Bar buttons draw their text grey.
-    let clock: NSTextField = {
-        let label = NSTextField(labelWithString: "")
+    let clock: PassthroughLabel = {
+        let label = PassthroughLabel(labelWithString: "")
         label.font = .monospacedDigitSystemFont(ofSize: 16, weight: .regular)
         label.textColor = .white
         return label
     }()
-    lazy var clockWidth = clock.widthAnchor.constraint(equalToConstant: 0)
+    /// Holds the clock and the pomodoro timer, one of which shows; the button underneath takes the taps.
+    let clockBox = NSView()
+    let pomodoro = Pomodoro()
+    lazy var pomodoroView = PomodoroView(pomodoro)
+    var pomodoroTimer: Timer?
+    var pomodoroActivity: NSObjectProtocol?
+    var flashUntil = Date.distantPast
+    var clockHeld = false
+    var clockTextWidth: CGFloat = 0
+    lazy var clockLabelWidth = clock.widthAnchor.constraint(equalToConstant: 0)
+    var showsPomodoro = false {
+        didSet { clock.isHidden = showsPomodoro; pomodoroView.isHidden = !showsPomodoro; pomodoroView.needsDisplay = true; fitClock() }
+    }
+    lazy var clockWidth = clockBox.widthAnchor.constraint(equalToConstant: 0)
     static func formatter(_ format: String) -> DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -292,7 +479,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         makeButton("quiet", symbol: "speaker.wave.1", label: L("降低音量", "Decrease volume"), #selector(volumeDown))
         makeButton("loud", symbol: "speaker.wave.3", label: L("提高音量", "Increase volume"), #selector(volumeUp))
         onSwipe(buttons["track"]!, #selector(swipeTrack))
-        onLongPress(clock, #selector(sleepMac))
+        setUpClock()
         buttons["track"]!.widthAnchor.constraint(lessThanOrEqualToConstant: 140).isActive = true
         buttons["track"]!.lineBreakMode = .byTruncatingTail
         trackLabel.font = buttons["track"]!.font
@@ -360,6 +547,9 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         if let i = CommandLine.arguments.firstIndex(of: "--slidetest"), i + 1 < CommandLine.arguments.count {
             slideTest(CommandLine.arguments[i + 1])
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--pomodorotest"), i + 1 < CommandLine.arguments.count {
+            pomodoroTest(CommandLine.arguments[i + 1])
+        }
         if let i = CommandLine.arguments.firstIndex(of: "--titletest"), i + 1 < CommandLine.arguments.count {
             titleTest(CommandLine.arguments[i + 1])
         }
@@ -398,12 +588,13 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         let g = NSPressGestureRecognizer(target: self, action: action)
         g.allowedTouchTypes = .direct
         g.minimumPressDuration = 0.7
+        g.delegate = self
         view.addGestureRecognizer(g)
     }
 
     func view(for id: String) -> NSView? {
         switch id {
-        case "clock": return clock
+        case "clock": return clockBox
         case "apps": return appRow
         case "controls": return controls
         default: return buttons[id]
@@ -559,11 +750,12 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
                                    range: NSRange(time.startIndex...comma, in: time))
             }
             clock.attributedStringValue = text
-            clockWidth.constant = ceil(text.size().width) + 8 // the label clips its last letter at its natural width
-            clockWidth.isActive = true
+            clockTextWidth = ceil(text.size().width) + 8 // the label clips its last letter at its natural width
+            pomodoroView.clockText = slotFormat.string(from: Date())
+            fitClock()
         }
         matchScreenBrightness()
-        setTray(UserDefaults.standard.string(forKey: "testTime") ?? slotFormat.string(from: Date()))
+        updateSlot()
         if Date() >= hintUntil { setTitle("track", UserDefaults.standard.string(forKey: "testTrack") ?? track) }
         if shown { readTrackIfDue() }
     }
@@ -578,18 +770,26 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         if id == "track" { b.isHidden = text.isEmpty }
     }
     /// A small "pm" leaves room for larger digits; "10:59 pm" must fit the fixed 55 pt slot.
-    static func slotText(_ text: String) -> NSAttributedString {
+    /// The small slot shows the time, or the countdown while a pomodoro is under way.
+    func updateSlot() {
+        if pomodoro.state == .idle {
+            setTray(UserDefaults.standard.string(forKey: "testTime") ?? slotFormat.string(from: Date()))
+        } else {
+            setTray(pomodoro.text, PomodoroView.color(pomodoro.phase))
+        }
+    }
+    static func slotText(_ text: String, _ color: NSColor) -> NSAttributedString {
         let result = NSMutableAttributedString(string: text, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .medium), .foregroundColor: NSColor.white])
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .medium), .foregroundColor: color])
         if let space = text.firstIndex(of: " ") {
             result.addAttribute(.font, value: NSFont.systemFont(ofSize: 8.5, weight: .medium), range: NSRange(space..., in: text))
         }
         return result
     }
-    func setTray(_ text: String) {
+    func setTray(_ text: String, _ color: NSColor = .white) {
         guard trayText != text else { return }
         trayText = text
-        trayLabel.attributedStringValue = Self.slotText(text)
+        trayLabel.attributedStringValue = Self.slotText(text, color)
         trayButton.setAccessibilityLabel("MyBar " + text)
     }
     var followsBrightness: Bool { UserDefaults.standard.object(forKey: "followBrightness") as? Bool ?? true }
@@ -602,7 +802,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         contentAlpha = alpha
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.3
-            for view in Array(buttons.values) + [clock, appRow, trayButton, slider] as [NSView] { view.animator().alphaValue = alpha }
+            for view in Array(buttons.values) + [clockBox, appRow, trayButton, slider] as [NSView] { view.animator().alphaValue = alpha }
         }
     }
     @objc func toggleFollowBrightness() {
@@ -638,16 +838,102 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
     @objc func playPause() { control(.toggle) }
     /// Swiping left over the title plays the next song, right the previous one, like turning pages.
     @objc func swipeTrack(_ g: NSPanGestureRecognizer) {
+        swipeOnce(g) { left in control(left ? .next : .previous) }
+    }
+    /// Calls back once per swipe, as soon as the finger has clearly moved.
+    func swipeOnce(_ g: NSPanGestureRecognizer, _ action: (_ left: Bool) -> Void) {
         let x = g.location(in: nil).x
         switch g.state {
         case .began: swipeStart = x; swiped = false
         case .changed where !swiped && abs(x - swipeStart) >= 25:
             swiped = true
-            control(x < swipeStart ? .next : .previous)
+            action(x < swipeStart)
         case .ended, .cancelled, .failed: DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.swiped = false }
         default: break
         }
     }
+    // MARK: Clock and pomodoro
+
+    func setUpClock() {
+        let button = NSButton(title: "", target: self, action: #selector(tapClock))
+        button.isBordered = false
+        button.setAccessibilityLabel(L("時鐘與番茄鐘", "Clock and pomodoro timer"))
+        for view in [button, clock, pomodoroView] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            clockBox.addSubview(view)
+            if view !== clock { view.leadingAnchor.constraint(equalTo: clockBox.leadingAnchor).isActive = true }
+            view.trailingAnchor.constraint(equalTo: clockBox.trailingAnchor).isActive = true
+            view.centerYAnchor.constraint(equalTo: clockBox.centerYAnchor).isActive = true
+            if view !== clock { view.heightAnchor.constraint(equalToConstant: 30).isActive = true }
+        }
+        clockBox.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        pomodoroView.style = PomodoroView.Style(rawValue: UserDefaults.standard.string(forKey: "pomodoroStyle") ?? "") ?? .ring
+        showsPomodoro = false
+        let end = Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: "pomodoroEnd")) // only given at launch
+        if end > Date() { pomodoro.resume(until: end); showsPomodoro = true; DispatchQueue.main.async { self.pomodoroChanged() } }
+        onSwipe(clockBox, #selector(swipeClock))
+        onLongPress(clockBox, #selector(holdClock))
+    }
+    /// As wide as the wider of the two, so that swiping never moves the keys beside it.
+    func fitClock() {
+        clockLabelWidth.constant = clockTextWidth
+        clockLabelWidth.isActive = true
+        clockWidth.constant = max(clockTextWidth, pomodoroView.widthNeeded)
+        clockWidth.isActive = true
+    }
+    @objc func swipeClock(_ g: NSPanGestureRecognizer) { swipeOnce(g) { _ in showsPomodoro.toggle() } }
+    /// Pauses and resumes; starting takes a long press. Lifting the finger after a swipe or a long press must not count as a tap.
+    @objc func tapClock() {
+        guard showsPomodoro, !swiped, !clockHeld, pomodoro.state != .idle else { return }
+        flashUntil = .distantPast
+        pomodoro.toggle()
+        pomodoroChanged()
+    }
+    @objc func holdClock(_ g: NSGestureRecognizer) {
+        switch g.state {
+        case .began:
+            guard !swiped else { return }
+            clockHeld = true
+            guard showsPomodoro else { sleepMac(g); return }
+            flashUntil = .distantPast
+            if pomodoro.state == .idle { pomodoro.toggle() } else { pomodoro.reset() }
+            pomodoroChanged()
+        case .ended, .cancelled, .failed: DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.clockHeld = false }
+        default: break
+        }
+    }
+    /// Redraws, and keeps the half-second timer going only while something moves.
+    func pomodoroChanged() {
+        let flashing = Date() < flashUntil, active = pomodoro.state == .running || flashing
+        pomodoroView.flashing = flashing
+        pomodoroView.needsDisplay = true
+        updateSlot()
+        if active, pomodoroTimer == nil {
+            pomodoroTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.pomodoroTick() }
+            pomodoroTimer?.tolerance = 0.05
+            pomodoroActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Pomodoro")
+        } else if !active, pomodoroTimer != nil {
+            pomodoroTimer?.invalidate()
+            pomodoroTimer = nil
+            pomodoroActivity.map(ProcessInfo.processInfo.endActivity)
+            pomodoroActivity = nil
+        }
+    }
+    func pomodoroTick() {
+        if let event = pomodoro.tick(), event != .missed {
+            NSSound(named: event == .focusEnded ? "Glass" : "Ping")?.play()
+            showsPomodoro = true
+            flashUntil = Date().addingTimeInterval(4)
+        }
+        pomodoroChanged()
+    }
+    @objc func chooseStyle(_ sender: NSMenuItem) {
+        guard let style = (sender.representedObject as? String).flatMap(PomodoroView.Style.init) else { return }
+        UserDefaults.standard.set(style.rawValue, forKey: "pomodoroStyle")
+        pomodoroView.style = style
+        showsPomodoro = true
+    }
+
     @objc func openPlayer() {
         guard !swiped else { return }
         switch Media.destination(for: trackApp) {
@@ -695,6 +981,14 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         let always = menu.addItem(withTitle: L("所有 App 都用原生 Touch Bar", "Use Built-in Touch Bar in All Apps"), action: #selector(toggleAlways), keyEquivalent: "")
         always.target = self
         always.state = alwaysNative ? .on : .off
+        let styles = NSMenu()
+        for style in PomodoroView.Style.allCases {
+            let item = styles.addItem(withTitle: style.name, action: #selector(chooseStyle), keyEquivalent: "")
+            item.target = self
+            item.representedObject = style.rawValue
+            item.state = pomodoroView.style == style ? .on : .off
+        }
+        menu.addItem(withTitle: L("番茄鐘樣式", "Pomodoro Style"), action: nil, keyEquivalent: "").submenu = styles
         menu.addItem(.separator())
         let follow = menu.addItem(withTitle: L("圖示與文字跟隨螢幕亮度", "Match Screen Brightness"), action: #selector(toggleFollowBrightness), keyEquivalent: "")
         follow.target = self
@@ -903,6 +1197,114 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         at(7.2) { try? (lines.joined(separator: "\n") + "\n").write(toFile: dir + "/slide.txt", atomically: true, encoding: .utf8) }
     }
     /// Changes the real screen brightness, lets the timer react, then restores it.
+    /// Runs whole sets on a made-up clock, and takes pictures of every style.
+    func pomodoroTest(_ dir: String) {
+        var lines: [String] = [], clockNow = Date()
+        func check(_ name: String, _ ok: Bool, _ detail: String = "") { lines.append("\(name): \(ok ? "PASS" : "FAIL") \(detail)") }
+        let p = pomodoro, saved = pomodoroView.style
+        p.now = { clockNow }
+        let press = FakePress(); press.fakeState = .began
+        func hold() {
+            guard showsPomodoro else { return } // on the clock this would put the Mac to sleep
+            holdClock(press); clockHeld = false
+        }
+        func pass(_ seconds: Double) { clockNow += seconds; pomodoroTick() }
+        let pan = FakePan()
+        func swipe(_ to: CGFloat) {
+            pan.fakeState = .began; pan.window = 900; swipeClock(pan)
+            pan.fakeState = .changed; pan.window = to; swipeClock(pan); swiped = false
+        }
+        func shot(_ name: String) { run("/usr/sbin/screencapture", ["-x", "-b", "\(dir)/\(name).png"]) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
+            tapClock(); check("tap on the clock does nothing", p.state == .idle)
+            swipe(850); check("swipe shows the timer", showsPomodoro && clock.isHidden && !pomodoroView.isHidden)
+            swipe(950); check("swipe back shows the clock", !showsPomodoro && !clock.isHidden)
+            swipe(910); check("small drift stays", !showsPomodoro)
+            swipe(850); swiped = true; tapClock(); swiped = false; check("no tap after a swipe", p.state == .idle)
+            check("starts at 25:00", p.text == "25:00", p.text)
+            tapClock(); check("tap does not start", p.state == .idle)
+            hold(); check("hold starts", p.state == .running); pass(61); check("counts down", p.text == "23:59" && p.state == .running, p.text)
+            check("slot counts too", trayText == "23:59", trayText)
+            tapClock(); pass(100); check("pause holds", p.text == "23:59" && p.state == .paused && pomodoroTimer == nil, p.text)
+            swipe(950); tapClock(); check("tap on the clock leaves it paused", p.state == .paused); swipe(850)
+            tapClock(); check("tap resumes", p.state == .running && p.text == "23:59", p.text); swipe(950); pass(1439)
+            check("focus ends in a running break", p.phase == .rest && p.state == .running && p.done == 1 && p.text == "5:00", p.text)
+            check("timer comes back by itself", showsPomodoro && pomodoroView.flashing)
+            pass(300); check("break ends and waits", p.phase == .focus && p.state == .idle && p.done == 1 && p.text == "25:00", p.text)
+            for _ in 2...4 { hold(); pass(1500); if p.done < 4 { pass(300) } }
+            check("four rounds", p.done == 4 && p.phase == .rest); pass(300); check("new set", p.done == 0 && p.phase == .focus)
+            hold(); pass(1500 + 3600); check("asleep past the end: no surprise break", p.phase == .focus && p.state == .idle && p.done == 1)
+            hold(); pass(10); hold()
+            check("hold ends the set", p.state == .idle && p.phase == .focus && p.text == "25:00" && p.done == 0)
+            hold(); tapClock(); check("paused", p.state == .paused); hold(); check("hold ends it when paused too", p.state == .idle && p.text == "25:00")
+            hold(); pass(1500); check("on a break", p.phase == .rest); hold(); check("hold ends a break", p.state == .idle && p.phase == .focus && p.done == 0)
+            holdClock(press); tapClock(); check("lifting the finger after a hold does not pause", p.state == .running); clockHeld = false; hold()
+            flashUntil = .distantPast; pomodoroChanged(); check("timer stops when idle", pomodoroTimer == nil)
+            hold(); pass(1500); pass(300); hold(); pass(1500); pass(300); hold(); pass(520)
+            flashUntil = .distantPast; pomodoroChanged()
+        }
+        var t = 1.8
+        for rest in [false, true] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in
+                if rest { pass(980); pass(100); flashUntil = .distantPast; pomodoroChanged() }
+            }
+            t += 0.2
+            for style in PomodoroView.Style.allCases {
+                for off in style == .dots ? [false, true] : [false] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in
+                        pomodoroTimer?.invalidate(); pomodoroView.style = style; pomodoroView.needsDisplay = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + t + 0.4) { shot("\(rest ? "rest" : "focus")_\(style.rawValue)\(off ? "_off" : "")") }
+                    t += 1
+                }
+            }
+        }
+        for i in 0..<6 { DispatchQueue.main.asyncAfter(deadline: .now() + t + Double(i) * 0.7) { shot("breath_\(i)") } } // the dots
+        t += 4.4
+        DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in // the widest time of day
+            pomodoroView.style = .ring; pomodoroView.clockText = "12:48 pm"; fitClock()
+            let real = clockTextWidth
+            for width in [real, 130] {
+                clockTextWidth = width
+                for style in PomodoroView.Style.allCases {
+                    pomodoroView.style = style
+                    showsPomodoro = false; let before = clockWidth.constant
+                    showsPomodoro = true
+                    check("swiping keeps the width, \(style) at \(width)", before == clockWidth.constant && before >= pomodoroView.widthNeeded, "\(before)")
+                }
+            }
+            clockTextWidth = real; pomodoroView.style = .ring; fitClock()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + t + 0.4) { shot("wide") }
+        t += 1
+        for style in [PomodoroView.Style.line, .dots] { // paused, in the narrowest cell
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in
+                if p.state == .running { p.toggle() }
+                let real = clockTextWidth
+                clockTextWidth = 130; pomodoroView.style = style; fitClock(); clockTextWidth = real
+                pomodoroView.needsDisplay = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + t + 0.4) { shot("paused_\(style.rawValue)") }
+            t += 0.8
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in // the real clock and the small slot
+            pomodoroTimer?.invalidate(); pomodoroTimer = nil
+            p.now = { Date() }; p.reset(); hold(); hide()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + t + 2.8) { shot("slot") }
+        t += 3.3
+        DispatchQueue.main.asyncAfter(deadline: .now() + t) { [self] in
+            check("runs in real time", p.text == "24:57", p.text); // The slot is redrawn every half second, so it may still show the second before.
+            check("slot agrees", ["24:57", "24:58"].contains(trayText), trayText)
+            show()
+            pomodoroView.style = saved
+            try? (lines.joined(separator: "\n") + "\n").write(toFile: dir + "/pomodoro.txt", atomically: true, encoding: .utf8)
+        }
+    }
+    final class FakePress: NSPressGestureRecognizer {
+        var fakeState = NSGestureRecognizer.State.possible
+        override var state: NSGestureRecognizer.State { get { fakeState } set { fakeState = newValue } }
+    }
     /// Swipes the title with made-up fingers. Commands are recorded, not sent, so the music plays on.
     func titleTest(_ path: String) {
         var lines: [String] = []
@@ -943,7 +1345,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         for (i, step) in steps.enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1 + Double(i) * 2) { step.1() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.8 + Double(i) * 2) {
-                lines.append("\(step.0): screen \(Brightness.get() ?? -1) alpha \(self.clock.alphaValue)")
+                lines.append("\(step.0): screen \(Brightness.get() ?? -1) alpha \(self.clockBox.alphaValue)")
                 run("/usr/sbin/screencapture", ["-x", "-b", "\(dir)/dim\(i).png"])
             }
         }
