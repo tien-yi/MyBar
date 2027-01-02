@@ -12,14 +12,10 @@ Apple no longer makes MacBooks with a Touch Bar, but the one you have can still 
 
 ## Why MyBar
 
-- **Clear at a glance**: thin line icons with no boxes or blocks of colour, so the Touch Bar stays uncluttered.
-- **Music without switching windows**: play, pause and skip, even in web players. Swipe the song title to change songs.
-- **Your apps, one tap away**: up to 8 shortcuts, in the order you like.
-- **A pomodoro timer built in**: swipe the clock for 25 minutes of focus and a 5-minute break, in three styles.
-- **Remembers what you copied**: your latest clips wait on the Touch Bar, numbered so you don't lose track of what you've pasted.
+- **Music and apps without switching windows**: play, skip and open your favourite apps with a tap. Web players work too.
+- **A pomodoro timer and clipboard history built in**: stay focused, or copy several things and paste them one by one, with no extra apps.
 - **Knows when to step aside**: Word, Excel and PowerPoint get their own Touch Bar tools back automatically.
-- **Asks for little**: everything except one-tap pasting works without the Accessibility permission, and MyBar makes no network connections of its own.
-- **Fits in with your Mac**: it dims with your screen and follows your system language, in English or Traditional Chinese.
+- **Asks for little**: only one-tap pasting needs the Accessibility permission. Everything else works without it.
 
 ## See it in action
 
@@ -69,12 +65,9 @@ Four rounds of 25 minutes make a set, each followed by a 5-minute break.
 | Running | Pause | End the set |
 | Paused | Resume | End the set |
 
-- A sound plays once when focus ends and twice when the break ends, and the timer slowly fades in and out. The break starts by itself; the next round waits for a long press.
-- The countdown keeps going when you swipe back to the clock. While MyBar is minimized, its small slot shows the time left: orange for focus, green for a break.
-- In Round Dots, a short line appears under the dots for every four rounds you finish, up to four lines.
-- The count starts over each day. A round under way at midnight finishes first, along with its break. Ending the set or reopening MyBar also clears the count.
-- The Mac doesn't go to sleep from inactivity while the timer runs, so the sound comes on time; the display can still turn off. Closing the lid still puts it to sleep.
-- Long-pressing puts the Mac to sleep only while the clock is showing, so swipe to the timer first.
+- A sound plays when time is up. The break starts by itself; the next round waits for a long press.
+- The countdown keeps going when you swipe back to the clock. The round count starts over each day.
+- Long-pressing the clock puts the Mac to sleep, so swipe to the timer first.
 
 ### Clipboard
 
