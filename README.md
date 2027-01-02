@@ -14,7 +14,7 @@ Apple no longer makes MacBooks with a Touch Bar, but the one you have can still 
 
 - **Music and apps without switching windows**: play, skip and open your favourite apps with a tap. Web players work too.
 - **A pomodoro timer and clipboard history built in**: stay focused, or copy several things and paste them one by one, with no extra apps.
-- **Knows when to step aside**: Word, Excel and PowerPoint get their own Touch Bar tools back automatically.
+- **Brightness, volume and screenshots at a touch**: tap for small steps, swipe for a slider, and open Screenshot with one tap.
 - **Asks for little**: only one-tap pasting needs the Accessibility permission. Everything else works without it.
 
 ## See it in action
